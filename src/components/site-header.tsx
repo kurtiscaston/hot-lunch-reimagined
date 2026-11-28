@@ -6,6 +6,11 @@ import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { RoleSwitcher } from "@/components/role-switcher";
 import { useHash } from "@/components/use-hash";
+import {
+  VOLUNTEER_SECTIONS,
+  volunteerSectionActive,
+  volunteerSectionHref,
+} from "@/components/volunteer-nav";
 import { cn } from "@/lib/utils";
 
 const PARENT_LINKS = [
@@ -16,14 +21,6 @@ const PARENT_LINKS = [
     label: "Payments",
     match: (pathname: string) => pathname.startsWith("/payments"),
   },
-] as const;
-
-const VOLUNTEER_LINKS = [
-  { href: "#totals", label: "Totals" },
-  { href: "#payments", label: "Payments" },
-  { href: "#missing", label: "Missing" },
-  { href: "#outbox", label: "Outbox" },
-  { href: "#year", label: "School year" },
 ] as const;
 
 function navClass(active: boolean) {
@@ -52,14 +49,29 @@ export function SiteHeader() {
         </Link>
         {volunteer ? (
           <nav aria-label="Volunteer sections" className="hidden items-center gap-1 lg:flex">
-            {VOLUNTEER_LINKS.map((link) => {
-              const active = hash === link.href || (link.href === "#totals" && hash === "");
-              return (
-                <a className={navClass(active)} href={link.href} key={link.href}>
+            {VOLUNTEER_SECTIONS.map((link) => {
+              const href = volunteerSectionHref(pathname, link.hash);
+              const active = volunteerSectionActive(pathname, link.hash, hash);
+              return href.startsWith("#") ? (
+                <a className={navClass(active)} href={href} key={link.hash}>
                   {link.label}
                 </a>
+              ) : (
+                <Link className={navClass(active)} href={href} key={link.hash}>
+                  {link.label}
+                </Link>
               );
             })}
+            <Link
+              aria-current={pathname === "/admin/menu" ? "page" : undefined}
+              className={cn(
+                "hidden h-11 items-center rounded-full px-4 text-base font-medium text-ink-2 xl:inline-flex",
+                pathname === "/admin/menu" && "bg-fill font-semibold text-ink",
+              )}
+              href="/admin/menu"
+            >
+              Menu
+            </Link>
           </nav>
         ) : (
           <nav aria-label="Main" className="hidden items-center gap-1 md:flex">

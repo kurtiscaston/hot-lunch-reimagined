@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Download, Inbox } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
@@ -177,6 +178,9 @@ function DashboardBody({
           ) : null}
         </div>
         <div className="flex flex-wrap gap-3">
+          <Link className={`${btnOnDark} ${btnPhone}`} href="/admin/menu">
+            Edit menu
+          </Link>
           <a className={`${btnOnDark} ${btnPhone}`} href="#missing">
             See who&apos;s missing
           </a>

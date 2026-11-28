@@ -178,6 +178,134 @@ export function isIsoInstant(value: string): boolean {
   return !Number.isNaN(parsed) && new Date(parsed).toISOString() === value;
 }
 
+export function parseCalendarDate(
+  value: string,
+): { year: number; month: number; day: number } | null {
+  return calendarParts(value);
+}
+
+interface ZonedWall {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+function zonedWall(instant: Date): ZonedWall {
+  const parts = offsetFormatter.formatToParts(instant);
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(partValue(parts, type, LUNCH_TIME_ZONE));
+  return {
+    year: read("year"),
+    month: read("month"),
+    day: read("day"),
+    hour: read("hour") % 24,
+    minute: read("minute"),
+    second: read("second"),
+  };
+}
+
+function offsetsNear(year: number, month: number, day: number): number[] {
+  const found = new Set<number>();
+  for (let hour = -36; hour <= 36; hour += 1) {
+    found.add(zoneOffsetMs(new Date(Date.UTC(year, month - 1, day, hour)), LUNCH_TIME_ZONE));
+  }
+  return [...found];
+}
+
+export type WallClock =
+  | { ok: true; instant: Date; repeated: boolean }
+  | { ok: false; reason: "invalid" | "gap" };
+
+/**
+ * The instant when that clock time is showing in America/Vancouver.
+ * Uses the same Intl zone data as the cutoff display.
+ * A spring-forward gap is rejected. A fall-back overlap returns the earlier
+ * instant, which is the first time that clock is shown (daylight time).
+ */
+export function vancouverWallClock(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+): WallClock {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    !Number.isInteger(hour) ||
+    !Number.isInteger(minute) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return { ok: false, reason: "invalid" };
+  }
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  const civilUtc = Date.UTC(year, month - 1, day, hour, minute, 0);
+  const matches = new Set<number>();
+  for (const offset of offsetsNear(year, month, day)) {
+    const ms = civilUtc - offset;
+    const wall = zonedWall(new Date(ms));
+    if (
+      wall.year === year &&
+      wall.month === month &&
+      wall.day === day &&
+      wall.hour === hour &&
+      wall.minute === minute &&
+      wall.second === 0
+    ) {
+      matches.add(ms);
+    }
+  }
+  const sorted = [...matches].sort((left, right) => left - right);
+  const earliest = sorted[0];
+  if (earliest === undefined) {
+    return { ok: false, reason: "gap" };
+  }
+  return { ok: true, instant: new Date(earliest), repeated: sorted.length > 1 };
+}
+
+/** Date and time fields for an instant, as America/Vancouver wall-clock values. */
+export function vancouverClockFields(instant: Date): { date: string; time: string } {
+  const wall = zonedWall(instant);
+  return {
+    date: zonedDate(instant),
+    time: `${String(wall.hour).padStart(2, "0")}:${String(wall.minute).padStart(2, "0")}`,
+  };
+}
+
+const weekdayFormatter = new Intl.DateTimeFormat("en-US", {
+  weekday: "long",
+  timeZone: "UTC",
+});
+
+/** Weekday of a Vancouver service date, without shifting it through another zone. */
+export function serviceWeekday(serviceDate: string): string {
+  const parts = calendarParts(serviceDate);
+  if (!parts) {
+    throw new Error(`Invalid service date: ${serviceDate}`);
+  }
+  const noonUtc = new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12));
+  return weekdayFormatter.format(noonUtc);
+}
+
 /** Format a Vancouver service date without shifting it through another zone. */
 export function formatServiceDate(serviceDate: string): string {
   const parts = calendarParts(serviceDate);

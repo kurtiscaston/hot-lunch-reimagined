@@ -23,6 +23,7 @@ The demo is a parent view (Home, Orders, and Payments) and a volunteer workspace
 - Household accounts stay in the browser. A volunteer can preview a school-year rollover, then apply it: students move up a grade, Grade 5 is archived, and that year’s orders, reminders, and payments stay on file instead of counting as the new year. Preferences carry over. The sample data reseeds each Vancouver day.
 - The interface uses shadcn/ui, with large touch targets and a parent view and a volunteer view.
 - The volunteer dashboard totals orders by vendor and by day, reconciles each household as paid, short, or credit, lists students who still need a meal, and downloads orders and reconciliation as CSV.
+- From that workspace, a volunteer can add and edit vendors and meals, and schedule a lunch day. A meal price is copied onto an order when it is placed, so later price edits leave existing orders alone. Cutoffs are entered in America/Vancouver and have to fall before noon on the lunch date.
 
 ## Time
 
