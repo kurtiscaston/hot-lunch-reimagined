@@ -6,6 +6,11 @@ import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { RoleSwitcher } from "@/components/role-switcher";
 import { useHash } from "@/components/use-hash";
+import {
+  VOLUNTEER_SECTIONS,
+  volunteerSectionActive,
+  volunteerSectionHref,
+} from "@/components/volunteer-nav";
 import { cn } from "@/lib/utils";
 
 const PARENT_LINKS = [
@@ -16,14 +21,6 @@ const PARENT_LINKS = [
     label: "Payments",
     match: (pathname: string) => pathname.startsWith("/payments"),
   },
-] as const;
-
-const VOLUNTEER_LINKS = [
-  { href: "#totals", label: "Totals" },
-  { href: "#payments", label: "Payments" },
-  { href: "#missing", label: "Missing" },
-  { href: "#outbox", label: "Outbox" },
-  { href: "#year", label: "School year" },
 ] as const;
 
 function navClass(active: boolean) {
@@ -46,20 +43,43 @@ export function SiteHeader() {
       >
         Skip to content
       </a>
-      <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center gap-2 px-4 sm:h-auto sm:min-h-16 sm:py-2.5 md:min-h-[72px] md:gap-4 md:px-8 lg:gap-8 lg:px-20">
-        <Link className="mr-auto min-w-0 rounded-xl" href={volunteer ? "/admin" : "/"}>
+      <div
+        className={cn(
+          "mx-auto flex h-16 w-full max-w-[1280px] items-center gap-2 px-4 sm:h-auto sm:min-h-16 sm:py-2.5 md:min-h-[72px] md:gap-4 md:px-8 lg:px-20",
+          volunteer ? "flex-wrap lg:gap-x-8 lg:gap-y-2" : "lg:gap-8",
+        )}
+      >
+        <Link
+          className="mr-auto min-w-0 rounded-xl"
+          href={volunteer ? "/admin" : "/"}
+        >
           <BrandMark />
         </Link>
         {volunteer ? (
-          <nav aria-label="Volunteer sections" className="hidden items-center gap-1 lg:flex">
-            {VOLUNTEER_LINKS.map((link) => {
-              const active = hash === link.href || (link.href === "#totals" && hash === "");
-              return (
-                <a className={navClass(active)} href={link.href} key={link.href}>
-                  {link.label}
+          <nav
+            aria-label="Volunteer sections"
+            className="order-last hidden w-full items-center gap-1 lg:flex lg:shrink-0 xl:order-none xl:w-auto"
+          >
+            {VOLUNTEER_SECTIONS.map((link) => {
+              const href = volunteerSectionHref(pathname, link.hash);
+              const active = volunteerSectionActive(pathname, link.hash, hash);
+              return href.startsWith("#") ? (
+                <a className={navClass(active)} href={href} key={link.hash}>
+                  {link.short}
                 </a>
+              ) : (
+                <Link className={navClass(active)} href={href} key={link.hash}>
+                  {link.short}
+                </Link>
               );
             })}
+            <Link
+              aria-current={pathname === "/admin/menu" ? "page" : undefined}
+              className={navClass(pathname === "/admin/menu")}
+              href="/admin/menu"
+            >
+              Menu
+            </Link>
           </nav>
         ) : (
           <nav aria-label="Main" className="hidden items-center gap-1 md:flex">

@@ -3,11 +3,28 @@
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 
 import { readClock, subscribeClock } from "@/lib/clock";
+import {
+  addMeal as addMealRecord,
+  addVendor as addVendorRecord,
+  editMeal as editMealRecord,
+  renameVendor as renameVendorRecord,
+  type AddVendorResult,
+  type MealWriteResult,
+  type RenameVendorResult,
+} from "@/lib/domain/catalog";
 import { type PlaceOrderInput, type PlaceOrderResult } from "@/lib/domain/place-order";
 import { queueDueReminders, reminderWindowOpen, setReminderOptIn } from "@/lib/domain/reminders";
 import { applyRollover as applySchoolYearRollover } from "@/lib/domain/rollover";
+import {
+  removeMenuDay,
+  scheduleMenuDay,
+  updateMenuDay,
+  type RemoveDayResult,
+  type ScheduleInput,
+  type ScheduleResult,
+} from "@/lib/domain/schedule";
 import { zonedDate } from "@/lib/domain/time-zone";
-import type { Channel } from "@/lib/domain/types";
+import type { Channel, LunchSnapshot } from "@/lib/domain/types";
 import {
   clearDemoState,
   DEMO_STORAGE_KEY,
@@ -21,12 +38,21 @@ import { commitPlaceOrder } from "@/lib/store/commit-order";
 import { commitStoredUpdate } from "@/lib/store/commit-stored";
 import { canPersistDemo } from "@/lib/store/demo-write";
 
+type MenuFailure = { ok: false; reason: "stale" };
+
 type DemoApi = {
   state: DemoState;
   persisted: boolean;
   setHouseholdId: (householdId: string) => void;
   setReminderChannel: (channel: Channel, enabled: boolean) => void;
   placeOrder: (input: PlaceOrderInput) => PlaceOrderResult;
+  addVendor: (name: string) => AddVendorResult | MenuFailure;
+  renameVendor: (vendorId: string, name: string) => RenameVendorResult | MenuFailure;
+  addMeal: (input: { vendorId: string; name: string; priceCents: number }) => MealWriteResult | MenuFailure;
+  editMeal: (input: { itemId: string; name: string; priceCents: number }) => MealWriteResult | MenuFailure;
+  scheduleDay: (input: ScheduleInput) => ScheduleResult | MenuFailure;
+  updateDay: (dayId: string, input: ScheduleInput) => ScheduleResult | MenuFailure;
+  removeDay: (dayId: string) => RemoveDayResult | MenuFailure;
   applyRollover: () => void;
   reset: () => void;
   retrySave: () => void;
@@ -147,6 +173,48 @@ function readClient(): ClientView {
   return viewFor(state);
 }
 
+function createId(prefix: string): string {
+  try {
+    if (typeof crypto.randomUUID === "function") {
+      return `${prefix}-${crypto.randomUUID()}`;
+    }
+  } catch {
+    // randomUUID throws on insecure origins, including plain HTTP on a LAN.
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let hex = "";
+  for (const byte of bytes) {
+    hex += byte.toString(16).padStart(2, "0");
+  }
+  return `${prefix}-${hex}`;
+}
+
+function commitMenu<T extends { ok: boolean; snapshot?: LunchSnapshot }>(
+  produce: (snapshot: LunchSnapshot) => T,
+): T | MenuFailure {
+  const now = new Date(readClock());
+  if (!writableDemo(now)) {
+    return { ok: false, reason: "stale" };
+  }
+  let result: T | null = null;
+  const changed = storeUpdate(now, (state) => {
+    const next = produce(state.snapshot);
+    result = next;
+    if (!next.ok || !next.snapshot || next.snapshot === state.snapshot) {
+      return state;
+    }
+    return { ...state, snapshot: next.snapshot };
+  });
+  if (changed) {
+    notify();
+  }
+  if (!result) {
+    throw new Error("Menu update did not run");
+  }
+  return result;
+}
+
 function writableDemo(now: Date): DemoState | null {
   if (cached && !canPersistDemo(cached.seededOn, now)) {
     notify();
@@ -236,6 +304,32 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         if (changed) {
           notify();
         }
+      },
+      addVendor(name: string) {
+        const vendorId = createId("ven");
+        return commitMenu((snapshot) => addVendorRecord(snapshot, name, vendorId));
+      },
+      renameVendor(vendorId: string, name: string) {
+        return commitMenu((snapshot) => renameVendorRecord(snapshot, vendorId, name));
+      },
+      addMeal(input: { vendorId: string; name: string; priceCents: number }) {
+        const itemId = createId("item");
+        return commitMenu((snapshot) => addMealRecord(snapshot, input, itemId));
+      },
+      editMeal(input: { itemId: string; name: string; priceCents: number }) {
+        return commitMenu((snapshot) => editMealRecord(snapshot, input));
+      },
+      scheduleDay(input: ScheduleInput) {
+        const now = new Date(readClock());
+        const dayId = createId("day");
+        return commitMenu((snapshot) => scheduleMenuDay(snapshot, input, now, dayId));
+      },
+      updateDay(dayId: string, input: ScheduleInput) {
+        const now = new Date(readClock());
+        return commitMenu((snapshot) => updateMenuDay(snapshot, dayId, input, now));
+      },
+      removeDay(dayId: string) {
+        return commitMenu((snapshot) => removeMenuDay(snapshot, dayId));
       },
       placeOrder(input: PlaceOrderInput) {
         const now = new Date(readClock());

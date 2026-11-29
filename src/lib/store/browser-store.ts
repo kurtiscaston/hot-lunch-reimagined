@@ -86,8 +86,17 @@ function isMenuDay(value: unknown): boolean {
   );
 }
 
+function isPresentName(value: unknown): value is string {
+  return isString(value) && value.trim().length > 0;
+}
+
+/** Whole cents. A fractional saved price reseeds instead of drifting later totals. */
+function isStoredCents(value: unknown): boolean {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 function isVendor(value: unknown): boolean {
-  return isRecord(value) && isString(value.id) && value.id.length > 0 && isString(value.name);
+  return isRecord(value) && isString(value.id) && value.id.length > 0 && isPresentName(value.name);
 }
 
 function isMenuItem(value: unknown): boolean {
@@ -96,9 +105,8 @@ function isMenuItem(value: unknown): boolean {
     isString(value.id) &&
     value.id.length > 0 &&
     isString(value.vendorId) &&
-    isString(value.name) &&
-    typeof value.priceCents === "number" &&
-    Number.isFinite(value.priceCents)
+    isPresentName(value.name) &&
+    isStoredCents(value.priceCents)
   );
 }
 
@@ -147,8 +155,7 @@ function isOrder(value: unknown): boolean {
     isString(value.studentId) &&
     isString(value.menuDayId) &&
     isString(value.itemId) &&
-    typeof value.priceCents === "number" &&
-    Number.isFinite(value.priceCents) &&
+    isStoredCents(value.priceCents) &&
     isString(value.placedAt) &&
     isIsoInstant(value.placedAt) &&
     optionalFlag(value, "archived")

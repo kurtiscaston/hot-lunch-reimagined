@@ -1,6 +1,11 @@
 import { menuDayStatus } from "@/lib/domain/cutoff";
 import { schoolYearLabel } from "@/lib/domain/school-year";
-import { LUNCH_TIME_ZONE, zonedDate } from "@/lib/domain/time-zone";
+import {
+  parseCalendarDate,
+  serviceWeekday,
+  vancouverWallClock,
+  zonedDate,
+} from "@/lib/domain/time-zone";
 import type {
   Household,
   LunchSnapshot,
@@ -158,22 +163,69 @@ function itemsForVendor(items: MenuItem[], vendorId: string): MenuItem[] {
   return found;
 }
 
+function nextCalendarDate(date: string): string {
+  const parts = parseCalendarDate(date);
+  if (!parts) {
+    throw new Error(`Invalid service date: ${date}`);
+  }
+  const next = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + 1));
+  const month = String(next.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(next.getUTCDate()).padStart(2, "0");
+  return `${next.getUTCFullYear()}-${month}-${day}`;
+}
+
+/** Noon America/Vancouver on a calendar date. */
+function lunchAt(date: string): Date {
+  const parts = parseCalendarDate(date);
+  if (!parts) {
+    throw new Error(`Invalid service date: ${date}`);
+  }
+  const lunch = vancouverWallClock(parts.year, parts.month, parts.day, 12, 0);
+  if (!lunch.ok) {
+    throw new Error(`Cannot place lunch on ${date}`);
+  }
+  return lunch.instant;
+}
+
+/**
+ * A seeded cutoff has to fall before noon on its lunch date, matching the
+ * volunteer schedule rule. A time at or after noon is pulled back to 11:59.
+ * If that morning has already passed, a future cutoff stays where it is and
+ * lunch moves to the next day, so the countdown and lock still exist.
+ */
+function clampSeedCutoff(cutoff: Date, now: Date): { cutoff: Date; serviceDate: string } {
+  const date = zonedDate(cutoff);
+  if (cutoff.getTime() < lunchAt(date).getTime()) {
+    return { cutoff, serviceDate: date };
+  }
+  const parts = parseCalendarDate(date);
+  if (!parts) {
+    throw new Error(`Invalid service date: ${date}`);
+  }
+  const morning = vancouverWallClock(parts.year, parts.month, parts.day, 11, 59);
+  if (!morning.ok) {
+    throw new Error(`Cannot place a cutoff before lunch on ${date}`);
+  }
+  if (morning.instant.getTime() > now.getTime() || cutoff.getTime() <= now.getTime()) {
+    return { cutoff: morning.instant, serviceDate: date };
+  }
+  return { cutoff, serviceDate: nextCalendarDate(date) };
+}
+
 function menuDay(
   id: string,
   cutoff: Date,
   vendorId: string,
   items: MenuItem[],
+  now: Date,
 ): MenuDay {
   const vendorItems = itemsForVendor(items, vendorId);
-  const weekday = new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    timeZone: LUNCH_TIME_ZONE,
-  }).format(cutoff);
+  const placed = clampSeedCutoff(cutoff, now);
   return {
     id,
-    label: `${weekday} lunch`,
-    serviceDate: zonedDate(cutoff),
-    cutoffAt: cutoff.toISOString(),
+    label: `${serviceWeekday(placed.serviceDate)} lunch`,
+    serviceDate: placed.serviceDate,
+    cutoffAt: placed.cutoff.toISOString(),
     vendorId,
     itemIds: vendorItems.map((entry) => entry.id),
   };
@@ -301,16 +353,16 @@ function paymentMethod(householdId: string): PaymentMethod {
 /**
  * Fictional Maple Hollow roster. Dates are relative to `now` so a locked day,
  * an imminent countdown, and open days exist whenever the demo is opened.
- * Service dates are the America/Vancouver calendar day of each cutoff.
+ * Each cutoff is before noon America/Vancouver on that day's lunch date.
  */
 export function createSeed(now: Date): LunchSnapshot {
   const items = menuItems();
   const rosterHouseholds = households();
   const days = [
-    menuDay(MENU_DAY_IDS.locked, new Date(now.getTime() - 26 * HOUR_MS), "ven-birch", items),
-    menuDay(MENU_DAY_IDS.imminent, new Date(now.getTime() + 90 * 60 * 1000), "ven-pebble", items),
-    menuDay(MENU_DAY_IDS.open, new Date(now.getTime() + 48 * HOUR_MS), "ven-lantern", items),
-    menuDay(MENU_DAY_IDS.later, new Date(now.getTime() + 96 * HOUR_MS), "ven-harbor", items),
+    menuDay(MENU_DAY_IDS.locked, new Date(now.getTime() - 26 * HOUR_MS), "ven-birch", items, now),
+    menuDay(MENU_DAY_IDS.imminent, new Date(now.getTime() + 90 * 60 * 1000), "ven-pebble", items, now),
+    menuDay(MENU_DAY_IDS.open, new Date(now.getTime() + 48 * HOUR_MS), "ven-lantern", items, now),
+    menuDay(MENU_DAY_IDS.later, new Date(now.getTime() + 96 * HOUR_MS), "ven-harbor", items, now),
   ];
   const roster = students();
   const orders = ordersFor(days, roster, items, now);

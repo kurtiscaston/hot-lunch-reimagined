@@ -2,14 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calendar, CircleHelp, CreditCard, House, Inbox, Users } from "lucide-react";
+import { Calendar, CircleHelp, CreditCard, House, Inbox, Users, UtensilsCrossed } from "lucide-react";
 
 import { useHash } from "@/components/use-hash";
+import {
+  VOLUNTEER_SECTIONS,
+  volunteerSectionActive,
+  volunteerSectionHref,
+} from "@/components/volunteer-nav";
 import { cn } from "@/lib/utils";
 
 function tabClass(active: boolean) {
   return cn(
-    "flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium text-ink-2",
+    "flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 overflow-hidden text-[10px] leading-none font-medium text-ink-2",
     active && "font-semibold text-brand",
   );
 }
@@ -27,26 +32,30 @@ export function MobileTabs() {
     >
       {volunteer ? (
         <>
-          <a className={tabClass(hash === "" || hash === "#totals")} href="#totals">
-            <ChartIcon />
-            Totals
-          </a>
-          <a className={tabClass(hash === "#payments")} href="#payments">
-            <CreditCard aria-hidden="true" className="size-6" />
-            Payments
-          </a>
-          <a className={tabClass(hash === "#missing")} href="#missing">
-            <Users aria-hidden="true" className="size-6" />
-            Missing
-          </a>
-          <a className={tabClass(hash === "#outbox")} href="#outbox">
-            <Inbox aria-hidden="true" className="size-6" />
-            Outbox
-          </a>
-          <a className={tabClass(hash === "#year")} href="#year">
-            <Calendar aria-hidden="true" className="size-6" />
-            Year
-          </a>
+          {VOLUNTEER_SECTIONS.map((link) => {
+            const href = volunteerSectionHref(pathname, link.hash);
+            const active = volunteerSectionActive(pathname, link.hash, hash);
+            const icon = sectionIcon(link.hash);
+            return href.startsWith("#") ? (
+              <a className={tabClass(active)} href={href} key={link.hash}>
+                {icon}
+                {link.short}
+              </a>
+            ) : (
+              <Link className={tabClass(active)} href={href} key={link.hash}>
+                {icon}
+                {link.short}
+              </Link>
+            );
+          })}
+          <Link
+            aria-current={pathname === "/admin/menu" ? "page" : undefined}
+            className={tabClass(pathname === "/admin/menu")}
+            href="/admin/menu"
+          >
+            <UtensilsCrossed aria-hidden="true" className="size-6" />
+            Menu
+          </Link>
         </>
       ) : (
         <>
@@ -78,6 +87,21 @@ export function MobileTabs() {
       )}
     </nav>
   );
+}
+
+function sectionIcon(hash: string) {
+  switch (hash) {
+    case "#payments":
+      return <CreditCard aria-hidden="true" className="size-6" />;
+    case "#missing":
+      return <Users aria-hidden="true" className="size-6" />;
+    case "#outbox":
+      return <Inbox aria-hidden="true" className="size-6" />;
+    case "#year":
+      return <Calendar aria-hidden="true" className="size-6" />;
+    default:
+      return <ChartIcon />;
+  }
 }
 
 function ChartIcon() {

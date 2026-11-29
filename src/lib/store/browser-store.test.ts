@@ -200,6 +200,55 @@ describe("browser demo store", () => {
     expect(loadDemoState(storage, NOW).snapshot).toEqual(createSeed(NOW));
   });
 
+  it("keeps a saved menu and reseeds a price that is not whole cents", () => {
+    const storage = memoryStorage();
+    const loaded = loadDemoState(storage, NOW);
+    const withVendor = {
+      ...loaded,
+      snapshot: {
+        ...loaded.snapshot,
+        vendors: [...loaded.snapshot.vendors, { id: "ven-cedar", name: "Cedar Spoon" }],
+      },
+    };
+    saveDemoState(storage, withVendor);
+    expect(loadDemoState(storage, NOW).snapshot.vendors.some((vendor) => vendor.id === "ven-cedar")).toBe(
+      true,
+    );
+
+    const drifted = structuredClone(withVendor);
+    const firstItem = drifted.snapshot.menuItems[0];
+    if (!firstItem) {
+      throw new Error("seed has no meal");
+    }
+    firstItem.priceCents = 7.5;
+    saveDemoState(storage, drifted);
+    const refreshed = loadDemoState(storage, NOW);
+    expect(refreshed.snapshot).toEqual(createSeed(NOW));
+    expect(refreshed.snapshot.vendors.some((vendor) => vendor.id === "ven-cedar")).toBe(false);
+
+    const blank = structuredClone(withVendor);
+    const firstVendor = blank.snapshot.vendors[0];
+    if (!firstVendor) {
+      throw new Error("seed has no vendor");
+    }
+    firstVendor.name = " ";
+    saveDemoState(storage, blank);
+    expect(loadDemoState(storage, NOW).snapshot).toEqual(createSeed(NOW));
+  });
+
+  it("reseeds an order whose price is not whole cents", () => {
+    const storage = memoryStorage();
+    const loaded = loadDemoState(storage, NOW);
+    const drifted = structuredClone(loaded);
+    const firstOrder = drifted.snapshot.orders[0];
+    if (!firstOrder) {
+      throw new Error("seed has no order");
+    }
+    firstOrder.priceCents = 7.5;
+    saveDemoState(storage, drifted);
+    expect(loadDemoState(storage, NOW).snapshot).toEqual(createSeed(NOW));
+  });
+
   it("clears back to a fresh seed", () => {
     const storage = memoryStorage();
     const loaded = loadDemoState(storage, NOW);
