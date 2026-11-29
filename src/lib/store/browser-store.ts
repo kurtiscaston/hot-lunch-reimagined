@@ -155,8 +155,7 @@ function isOrder(value: unknown): boolean {
     isString(value.studentId) &&
     isString(value.menuDayId) &&
     isString(value.itemId) &&
-    typeof value.priceCents === "number" &&
-    Number.isFinite(value.priceCents) &&
+    isStoredCents(value.priceCents) &&
     isString(value.placedAt) &&
     isIsoInstant(value.placedAt) &&
     optionalFlag(value, "archived")

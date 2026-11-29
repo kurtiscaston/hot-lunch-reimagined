@@ -174,7 +174,20 @@ function readClient(): ClientView {
 }
 
 function createId(prefix: string): string {
-  return `${prefix}-${crypto.randomUUID()}`;
+  try {
+    if (typeof crypto.randomUUID === "function") {
+      return `${prefix}-${crypto.randomUUID()}`;
+    }
+  } catch {
+    // randomUUID throws on insecure origins, including plain HTTP on a LAN.
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let hex = "";
+  for (const byte of bytes) {
+    hex += byte.toString(16).padStart(2, "0");
+  }
+  return `${prefix}-${hex}`;
 }
 
 function commitMenu<T extends { ok: boolean; snapshot?: LunchSnapshot }>(

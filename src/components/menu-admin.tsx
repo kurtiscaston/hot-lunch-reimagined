@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Check } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useDemo } from "@/components/demo-provider";
 import { btnPhone, btnPrimary, btnSecondary } from "@/components/ui-classes";
@@ -25,8 +25,9 @@ import {
   type ScheduleInput,
   type ScheduleIssues,
 } from "@/lib/domain/schedule";
-import { formatCutoff, formatPrice, formatServiceDate, vancouverClockFields } from "@/lib/domain/time-zone";
+import { formatCutoff, formatPrice, formatServiceDate, vancouverClockFields, zonedDate } from "@/lib/domain/time-zone";
 import type { LunchSnapshot, MenuDay, MenuItem, Vendor } from "@/lib/domain/types";
+import { readClock, subscribeClock } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 
 const STALE_MESSAGE = "The demo day changed. Reload the page and try again.";
@@ -72,6 +73,7 @@ function focusElement(id: string) {
 export function MenuAdmin() {
   const demo = useDemo();
   const [status, setStatus] = useState("");
+  const [statusTick, setStatusTick] = useState(0);
   const [stale, setStale] = useState("");
   const statusRef = useRef<HTMLParagraphElement>(null);
 
@@ -79,16 +81,20 @@ export function MenuAdmin() {
     if (status) {
       statusRef.current?.focus();
     }
-  }, [status]);
+  }, [status, statusTick]);
 
   if (!demo) {
     return <p role="status">Loading demo data…</p>;
   }
 
-  const onStale = () => setStale(STALE_MESSAGE);
+  const onStale = () => {
+    setStale(STALE_MESSAGE);
+    setStatus("");
+  };
   const onStatus = (message: string) => {
     setStale("");
     setStatus(message);
+    setStatusTick((tick) => tick + 1);
   };
 
   return (
@@ -120,6 +126,7 @@ export function MenuAdmin() {
         <p
           className="rounded-[14px] bg-ok-bg px-4 py-3 font-semibold text-ok focus:shadow-[0_0_0_3px_rgba(194,65,12,0.35)]"
           ref={statusRef}
+          role="status"
           tabIndex={-1}
         >
           {status}
@@ -589,6 +596,8 @@ function DayList({
   onStatus: (message: string) => void;
   onStale: () => void;
 }) {
+  const nowMs = useSyncExternalStore(subscribeClock, readClock, () => 0);
+  const today = nowMs === 0 ? null : zonedDate(new Date(nowMs));
   const days = snapshot.menuDays
     .filter((day) => !day.archived)
     .sort(
@@ -611,6 +620,7 @@ function DayList({
           onStale={onStale}
           onStatus={onStatus}
           orderCount={snapshot.orders.filter((order) => order.menuDayId === day.id).length}
+          past={today !== null && day.serviceDate < today}
           snapshot={snapshot}
           vendorName={snapshot.vendors.find((vendor) => vendor.id === day.vendorId)?.name ?? "Vendor"}
         />
@@ -624,6 +634,7 @@ function DayCard({
   vendorName,
   meals,
   orderCount,
+  past,
   snapshot,
   demo,
   onStatus,
@@ -633,6 +644,7 @@ function DayCard({
   vendorName: string;
   meals: MenuItem[];
   orderCount: number;
+  past: boolean;
   snapshot: LunchSnapshot;
   demo: NonNullable<ReturnType<typeof useDemo>>;
   onStatus: (message: string) => void;
@@ -655,11 +667,15 @@ function DayCard({
     return meal ? [meal.name] : [];
   });
   const locked = orderCount > 0;
+  const headingId = `day-${day.id}-heading`;
 
   return (
-    <article className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6">
+    <article
+      aria-labelledby={headingId}
+      className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6"
+    >
       <div>
-        <h3 className="text-lg font-bold">
+        <h3 className="text-lg font-bold" id={headingId}>
           {day.label}
           <span className="font-semibold text-ink-2"> · {formatServiceDate(day.serviceDate)}</span>
         </h3>
@@ -676,27 +692,31 @@ function DayCard({
           day stays on the schedule.
         </p>
       ) : (
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <button
-            className={`${btnSecondary} min-h-11`}
-            onClick={() => {
-              const nextClock = vancouverClockFields(new Date(day.cutoffAt));
-              setValues({
-                serviceDate: day.serviceDate,
-                vendorId: day.vendorId,
-                itemIds: [...day.itemIds],
-                cutoffDate: nextClock.date,
-                cutoffTime: nextClock.time,
-              });
-              setIssues({});
-              setDayError("");
-              setConfirming(false);
-              setEditing(true);
-            }}
-            type="button"
-          >
-            Edit {day.label}
-          </button>
+        <div className="flex flex-col gap-2">
+          {past ? <p>This lunch date has passed.</p> : null}
+          <div className="flex flex-col gap-2 sm:flex-row">
+          {past ? null : (
+            <button
+              className={`${btnSecondary} min-h-11`}
+              onClick={() => {
+                const nextClock = vancouverClockFields(new Date(day.cutoffAt));
+                setValues({
+                  serviceDate: day.serviceDate,
+                  vendorId: day.vendorId,
+                  itemIds: [...day.itemIds],
+                  cutoffDate: nextClock.date,
+                  cutoffTime: nextClock.time,
+                });
+                setIssues({});
+                setDayError("");
+                setConfirming(false);
+                setEditing(true);
+              }}
+              type="button"
+            >
+              Edit {day.label}
+            </button>
+          )}
           {confirming ? (
             <>
               <button
@@ -738,6 +758,7 @@ function DayCard({
               Remove {day.label}
             </button>
           )}
+          </div>
         </div>
       )}
       {dayError ? (
@@ -745,7 +766,7 @@ function DayCard({
           {dayError}
         </p>
       ) : null}
-      {editing && !locked ? (
+      {editing && !locked && !past ? (
         <ScheduleForm
           idPrefix={`edit-${day.id}`}
           issues={issues}

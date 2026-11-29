@@ -54,11 +54,11 @@ test("a volunteer schedules a vendor day, a parent orders it, and the CSV includ
   await page.getByLabel("Cutoff date").fill("2026-11-20");
   await page.getByLabel("Cutoff time").fill("09:00");
   await page.getByRole("button", { name: "Schedule lunch" }).click();
-  await expect(page.getByRole("heading", { name: /Friday lunch/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Friday, November 20/ })).toBeVisible();
 
   await page.goto("/orders");
   await page.getByLabel("Household", { exact: true }).selectOption({ label: "Brindle" });
-  const day = page.locator("article").filter({ has: page.getByRole("heading", { name: "Friday lunch" }) });
+  const day = page.locator("article").filter({ hasText: "Cedar Spoon" });
   await expect(day).toContainText("Cedar Spoon");
   await expect(day).toContainText("9:00");
   await expect(day.getByText("Open", { exact: true })).toBeVisible();

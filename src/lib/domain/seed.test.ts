@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { menuDayStatus } from "@/lib/domain/cutoff";
 import { createSeed, MENU_DAY_IDS } from "@/lib/domain/seed";
-import { zonedDate } from "@/lib/domain/time-zone";
+import { dateAtZone, parseCalendarDate, vancouverWallClock, zonedDate } from "@/lib/domain/time-zone";
 import { GRADES, GRADUATING_GRADE, type LunchSnapshot, type MenuDay } from "@/lib/domain/types";
 import { SCHOOL_NAME } from "@/lib/site";
 
@@ -194,6 +194,27 @@ describe("Maple Hollow seed", () => {
       expect(payment.amountCents).toBeGreaterThan(0);
       expect(payment.reference.startsWith("MOCK-")).toBe(true);
     }
+  });
+
+  it("keeps cutoffs before noon on the lunch date in the afternoon", () => {
+    const afternoon = dateAtZone(2026, 11, 12, 13, 0);
+    const seeded = createSeed(afternoon);
+    for (const day of seeded.menuDays) {
+      const parts = parseCalendarDate(day.serviceDate);
+      if (!parts) {
+        throw new Error(`Invalid service date ${day.serviceDate}`);
+      }
+      const lunch = vancouverWallClock(parts.year, parts.month, parts.day, 12, 0);
+      expect(lunch.ok).toBe(true);
+      if (lunch.ok) {
+        expect(Date.parse(day.cutoffAt)).toBeLessThan(lunch.instant.getTime());
+      }
+    }
+    const statuses = new Set(seeded.menuDays.map((day) => menuDayStatus(day.cutoffAt, afternoon)));
+    expect(statuses.has("locked")).toBe(true);
+    expect(statuses.has("imminent")).toBe(true);
+    expect(statuses.has("open")).toBe(true);
+    expect(new Set(seeded.menuDays.map((day) => day.serviceDate)).size).toBe(seeded.menuDays.length);
   });
 
   it("still balances when the clock is in another school year", () => {

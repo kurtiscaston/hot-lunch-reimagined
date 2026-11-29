@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 function tabClass(active: boolean) {
   return cn(
-    "flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium text-ink-2",
+    "flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 overflow-hidden text-[10px] leading-none font-medium text-ink-2",
     active && "font-semibold text-brand",
   );
 }

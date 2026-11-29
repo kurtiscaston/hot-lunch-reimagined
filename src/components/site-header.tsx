@@ -43,31 +43,39 @@ export function SiteHeader() {
       >
         Skip to content
       </a>
-      <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center gap-2 px-4 sm:h-auto sm:min-h-16 sm:py-2.5 md:min-h-[72px] md:gap-4 md:px-8 lg:gap-8 lg:px-20">
-        <Link className="mr-auto min-w-0 rounded-xl" href={volunteer ? "/admin" : "/"}>
+      <div
+        className={cn(
+          "mx-auto flex h-16 w-full max-w-[1280px] items-center gap-2 px-4 sm:h-auto sm:min-h-16 sm:py-2.5 md:min-h-[72px] md:gap-4 md:px-8 lg:px-20",
+          volunteer ? "flex-wrap lg:gap-x-8 lg:gap-y-2" : "lg:gap-8",
+        )}
+      >
+        <Link
+          className="mr-auto min-w-0 rounded-xl"
+          href={volunteer ? "/admin" : "/"}
+        >
           <BrandMark />
         </Link>
         {volunteer ? (
-          <nav aria-label="Volunteer sections" className="hidden items-center gap-1 lg:flex">
+          <nav
+            aria-label="Volunteer sections"
+            className="order-last hidden w-full items-center gap-1 lg:flex lg:shrink-0 xl:order-none xl:w-auto"
+          >
             {VOLUNTEER_SECTIONS.map((link) => {
               const href = volunteerSectionHref(pathname, link.hash);
               const active = volunteerSectionActive(pathname, link.hash, hash);
               return href.startsWith("#") ? (
                 <a className={navClass(active)} href={href} key={link.hash}>
-                  {link.label}
+                  {link.short}
                 </a>
               ) : (
                 <Link className={navClass(active)} href={href} key={link.hash}>
-                  {link.label}
+                  {link.short}
                 </Link>
               );
             })}
             <Link
               aria-current={pathname === "/admin/menu" ? "page" : undefined}
-              className={cn(
-                "hidden h-11 items-center rounded-full px-4 text-base font-medium text-ink-2 xl:inline-flex",
-                pathname === "/admin/menu" && "bg-fill font-semibold text-ink",
-              )}
+              className={navClass(pathname === "/admin/menu")}
               href="/admin/menu"
             >
               Menu
