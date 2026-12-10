@@ -57,6 +57,28 @@ describe("mock reminders", () => {
     expect(dueReminders(once, NOW)).toEqual([]);
   });
 
+  it("lets an archived reminder not block a new one for the same day", () => {
+    const snapshot = createSeed(NOW);
+    const [first] = dueReminders(snapshot, NOW);
+    if (!first) {
+      throw new Error("due reminder");
+    }
+    const archivedSnapshot = {
+      ...snapshot,
+      reminders: [{ ...first, id: `${first.id}-superseded-1`, archived: true }],
+    };
+    const requeued = dueReminders(archivedSnapshot, NOW);
+    expect(
+      requeued.some(
+        (reminder) =>
+          reminder.householdId === first.householdId &&
+          reminder.menuDayId === first.menuDayId &&
+          reminder.channel === first.channel &&
+          reminder.id === first.id,
+      ),
+    ).toBe(true);
+  });
+
   it("skips a household after every student on that day has an order", () => {
     const snapshot = createSeed(NOW);
     const ordered = {

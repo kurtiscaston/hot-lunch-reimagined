@@ -18,8 +18,9 @@ import type { LunchSnapshot, MenuDay } from "@/lib/domain/types";
  * A service date already used by a non-archived day is rejected. Archived
  * days from a previous school year do not block the date.
  * A day with any order, including an archived order, cannot be edited or
- * removed. Mock reminders for that day are dropped with a successful edit
- * or removal, because they describe the previous schedule and nothing was sent.
+ * removed. Mock reminders for that day are archived, not deleted, with a
+ * successful edit or removal. They stay in the Outbox history, and an
+ * archived reminder does not block a new one for the same day.
  */
 
 /** Lunch service, America/Vancouver, on the service date. */
@@ -62,7 +63,7 @@ export function serviceDateMessage(issue: ServiceDateIssue): string {
     case "invalid":
       return "Enter a lunch date.";
     case "past":
-      return "The lunch date has to be today or later in America/Vancouver.";
+      return "The lunch date has to be in the future. Lunch is at 12:00 PM Pacific.";
     case "duplicate":
       return "That lunch date is already scheduled.";
   }
@@ -183,9 +184,10 @@ function review(
   const issues: ScheduleIssues = {};
   const serviceDate = input.serviceDate.trim();
   const parsedDate = parseCalendarDate(serviceDate);
+  const lunch = parsedDate ? lunchInstant(serviceDate) : null;
   if (!parsedDate) {
     issues.serviceDate = "invalid";
-  } else if (serviceDate < zonedDate(now)) {
+  } else if (serviceDate < zonedDate(now) || (lunch !== null && lunch.getTime() <= now.getTime())) {
     issues.serviceDate = "past";
   } else if (
     snapshot.menuDays.some(
@@ -201,11 +203,12 @@ function review(
   }
 
   const cutoff = interpretCutoff(input.cutoffDate, input.cutoffTime);
-  const lunch = parsedDate ? lunchInstant(serviceDate) : null;
   if (!cutoff.ok) {
     issues.cutoff = cutoff.reason === "gap" ? "gap" : "invalid";
   } else if (!lunch) {
     issues.serviceDate ??= "invalid";
+  } else if (issues.serviceDate === "past") {
+    // The date is the problem. No cutoff can fix a lunch that has already passed.
   } else if (cutoff.instant.getTime() >= lunch.getTime()) {
     issues.cutoff = "after-lunch";
   } else if (cutoff.instant.getTime() <= now.getTime()) {
@@ -242,11 +245,25 @@ function dayHasOrders(snapshot: LunchSnapshot, dayId: string): boolean {
   return snapshot.orders.some((order) => order.menuDayId === dayId);
 }
 
-function dropReminders(snapshot: LunchSnapshot, dayId: string): LunchSnapshot["reminders"] {
-  if (!snapshot.reminders.some((reminder) => reminder.menuDayId === dayId)) {
-    return snapshot.reminders;
-  }
-  return snapshot.reminders.filter((reminder) => reminder.menuDayId !== dayId);
+/**
+ * Archives the day's non-archived reminders so the Outbox keeps their history.
+ * Each gets a fresh id, so a reminder re-queued later for the same day
+ * (same household, day, and channel) does not clash with it.
+ */
+function archiveReminders(snapshot: LunchSnapshot, dayId: string): LunchSnapshot["reminders"] {
+  const taken = new Set(snapshot.reminders.map((reminder) => reminder.id));
+  return snapshot.reminders.map((reminder) => {
+    if (reminder.menuDayId !== dayId || reminder.archived) {
+      return reminder;
+    }
+    let suffix = 1;
+    while (taken.has(`${reminder.id}-superseded-${suffix}`)) {
+      suffix += 1;
+    }
+    const id = `${reminder.id}-superseded-${suffix}`;
+    taken.add(id);
+    return { ...reminder, id, archived: true };
+  });
 }
 
 function guardDay(
@@ -327,7 +344,7 @@ export function updateMenuDay(
     day,
     snapshot: {
       ...snapshot,
-      reminders: dropReminders(snapshot, dayId),
+      reminders: archiveReminders(snapshot, dayId),
       menuDays: snapshot.menuDays.map((entry) => (entry.id === dayId ? day : entry)),
     },
   };
@@ -342,7 +359,7 @@ export function removeMenuDay(snapshot: LunchSnapshot, dayId: string): RemoveDay
     ok: true,
     snapshot: {
       ...snapshot,
-      reminders: dropReminders(snapshot, dayId),
+      reminders: archiveReminders(snapshot, dayId),
       menuDays: snapshot.menuDays.filter((day) => day.id !== dayId),
     },
   };

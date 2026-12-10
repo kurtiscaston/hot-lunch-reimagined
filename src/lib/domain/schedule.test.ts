@@ -210,7 +210,10 @@ describe("lunch day scheduling", () => {
       return;
     }
     expect(edited.day.itemIds).toEqual(["item-soup", "item-barley"]);
-    expect(edited.snapshot.reminders.some((entry) => entry.menuDayId === "day-cedar")).toBe(false);
+    const archived = edited.snapshot.reminders.filter((entry) => entry.menuDayId === "day-cedar");
+    expect(archived).toEqual([
+      { ...reminder, id: "rem-cedar-superseded-1", archived: true },
+    ]);
     expect(edited.snapshot.vendors.some((vendor) => vendor.id === "ven-cedar")).toBe(true);
 
     const removed = removeMenuDay(edited.snapshot, "day-cedar");
@@ -236,6 +239,52 @@ describe("lunch day scheduling", () => {
     });
   });
 
+  it("archives a removed day's reminders instead of deleting them", () => {
+    const snapshot = cedarMenu(now);
+    const scheduled = scheduleMenuDay(snapshot, input(), now, "day-cedar");
+    if (!scheduled.ok) {
+      throw new Error("schedule");
+    }
+    const reminder: Reminder = {
+      id: "rem-cedar",
+      householdId: "hh-brindle",
+      menuDayId: "day-cedar",
+      channel: "email",
+      createdAt: now.toISOString(),
+      body: "Mock reminder for Friday lunch.",
+      status: "mock-sent",
+    };
+    const withReminder = {
+      ...scheduled.snapshot,
+      reminders: [...scheduled.snapshot.reminders, reminder],
+    };
+    const removed = removeMenuDay(withReminder, "day-cedar");
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) {
+      return;
+    }
+    expect(removed.snapshot.menuDays.some((day) => day.id === "day-cedar")).toBe(false);
+    expect(removed.snapshot.reminders).toEqual([
+      { ...reminder, id: "rem-cedar-superseded-1", archived: true },
+    ]);
+  });
+
+  it("reports a past lunch date, not a cutoff, when lunch has already started today", () => {
+    const menu = cedarMenu(now);
+    const afterLunch = dateAtZone(2026, 11, 20, 14, 0);
+    const result = scheduleMenuDay(
+      menu,
+      input({ serviceDate: "2026-11-20", cutoffDate: "2026-11-20", cutoffTime: "09:00" }),
+      afterLunch,
+      "day-passed",
+    );
+    expect(result).toEqual({ ok: false, issues: { serviceDate: "past" } });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.cutoff).toBeUndefined();
+    }
+  });
+
   it("allows a lunch today when the cutoff is still before noon", () => {
     const menu = cedarMenu(now);
     const morning = dateAtZone(2026, 11, 20, 8, 0);
@@ -255,6 +304,6 @@ describe("lunch day scheduling", () => {
         afternoon,
         "day-late",
       ),
-    ).toEqual({ ok: false, issues: { cutoff: "passed" } });
+    ).toEqual({ ok: false, issues: { serviceDate: "past" } });
   });
 });

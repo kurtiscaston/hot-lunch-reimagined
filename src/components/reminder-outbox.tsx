@@ -117,13 +117,13 @@ export function ReminderOutbox() {
         {archived.length > 0 ? (
           <details className="mt-4 border-t border-line pt-3">
             <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-ink-2">
-              Archived from the previous school year ({archived.length})
+              Archived reminders ({archived.length})
             </summary>
             <ul className="flex flex-col gap-2 pt-2">
               {archived.map((reminder) => {
                 const household = snapshot.households.find((entry) => entry.id === reminder.householdId);
                 const day = snapshot.menuDays.find((entry) => entry.id === reminder.menuDayId);
-                const dayLabel = day ? formatServiceDate(day.serviceDate) : "Menu day";
+                const dayLabel = day ? formatServiceDate(day.serviceDate) : "Removed lunch day";
                 return (
                   <li key={reminder.id}>
                     {household?.name ?? "Household"} · {channelLabel(reminder.channel)} · {dayLabel}.

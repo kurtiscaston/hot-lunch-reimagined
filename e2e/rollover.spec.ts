@@ -37,7 +37,7 @@ test("a school year rolls forward after a preview", async ({ page }) => {
   await apply.click();
   await expect(page.getByText("2027–2028 is the current school year.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Preview rollover" })).toBeDisabled();
-  await expect(page.getByText("Archived from the previous school year")).toBeVisible();
+  await expect(page.getByText(/^Archived reminders/)).toBeVisible();
 
   await page.goto("/");
   await page.getByLabel("Household", { exact: true }).selectOption({ label: "Brindle" });

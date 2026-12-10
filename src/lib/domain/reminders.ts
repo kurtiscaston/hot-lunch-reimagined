@@ -32,10 +32,11 @@ export function reminderWindowOpen(snapshot: LunchSnapshot, now: Date): boolean 
 /** Reminders that are due now and not already in the snapshot. Nothing is sent. */
 export function dueReminders(snapshot: LunchSnapshot, now: Date): Reminder[] {
   const nowMs = now.getTime();
+  // Archived reminders are history and do not block a new reminder.
   const seen = new Set(
-    snapshot.reminders.map((reminder) =>
-      reminderKey(reminder.householdId, reminder.menuDayId, reminder.channel),
-    ),
+    snapshot.reminders
+      .filter((reminder) => !reminder.archived)
+      .map((reminder) => reminderKey(reminder.householdId, reminder.menuDayId, reminder.channel)),
   );
   const due: Reminder[] = [];
 
