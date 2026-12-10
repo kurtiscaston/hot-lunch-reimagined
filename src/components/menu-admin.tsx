@@ -619,6 +619,7 @@ function DayList({
           meals={snapshot.menuItems}
           onStale={onStale}
           onStatus={onStatus}
+          cutoffPassed={nowMs !== 0 && Date.parse(day.cutoffAt) <= nowMs}
           orderCount={snapshot.orders.filter((order) => order.menuDayId === day.id).length}
           past={today !== null && day.serviceDate < today}
           snapshot={snapshot}
@@ -635,6 +636,7 @@ function DayCard({
   meals,
   orderCount,
   past,
+  cutoffPassed,
   snapshot,
   demo,
   onStatus,
@@ -645,6 +647,7 @@ function DayCard({
   meals: MenuItem[];
   orderCount: number;
   past: boolean;
+  cutoffPassed: boolean;
   snapshot: LunchSnapshot;
   demo: NonNullable<ReturnType<typeof useDemo>>;
   onStatus: (message: string) => void;
@@ -667,6 +670,7 @@ function DayCard({
     return meal ? [meal.name] : [];
   });
   const locked = orderCount > 0;
+  const closed = past || cutoffPassed;
   const headingId = `day-${day.id}-heading`;
 
   return (
@@ -693,9 +697,13 @@ function DayCard({
         </p>
       ) : (
         <div className="flex flex-col gap-2">
-          {past ? <p>This lunch date has passed.</p> : null}
+          {closed ? (
+            <p>
+              {past ? "This lunch date has passed." : "Ordering for this day has closed."}
+            </p>
+          ) : null}
           <div className="flex flex-col gap-2 sm:flex-row">
-          {past ? null : (
+          {closed ? null : (
             <button
               className={`${btnSecondary} min-h-11`}
               onClick={() => {
@@ -732,6 +740,7 @@ function DayCard({
                     return;
                   }
                   setConfirming(false);
+                  setDayError("");
                   onStatus(`Removed ${day.label} for ${formatServiceDate(day.serviceDate)}.`);
                 }}
                 type="button"
@@ -740,7 +749,10 @@ function DayCard({
               </button>
               <button
                 className={`${btnSecondary} min-h-11`}
-                onClick={() => setConfirming(false)}
+                onClick={() => {
+                  setConfirming(false);
+                  setDayError("");
+                }}
                 type="button"
               >
                 Keep {day.label}
@@ -751,6 +763,7 @@ function DayCard({
               className={`${btnSecondary} min-h-11`}
               onClick={() => {
                 setEditing(false);
+                setDayError("");
                 setConfirming(true);
               }}
               type="button"
@@ -766,12 +779,15 @@ function DayCard({
           {dayError}
         </p>
       ) : null}
-      {editing && !locked && !past ? (
+      {editing && !locked && !closed ? (
         <ScheduleForm
           idPrefix={`edit-${day.id}`}
           issues={issues}
           meals={snapshot.menuItems}
-          onCancel={() => setEditing(false)}
+          onCancel={() => {
+            setEditing(false);
+            setDayError("");
+          }}
           onSubmit={(input) => {
             const result = demo.updateDay(day.id, input);
             if (!result.ok) {
@@ -786,6 +802,7 @@ function DayCard({
               focusScheduleIssue(`edit-${day.id}`, result.issues);
               return;
             }
+            setDayError("");
             setEditing(false);
             onStatus(`Updated ${result.day.label} for ${formatServiceDate(result.day.serviceDate)}.`);
           }}
@@ -932,7 +949,9 @@ function ScheduleForm({
           hint={
             preview.ok
               ? `Shows as ${formatCutoff(preview.instant.toISOString())}${preview.repeated ? ", the first time that clock occurs" : ""}.`
-              : "America/Vancouver. The time starts at 9:00 AM and can be changed."
+              : idPrefix === "schedule"
+                ? "America/Vancouver. The time starts at 9:00 AM and can be changed."
+                : "America/Vancouver."
           }
           id={`${idPrefix}-cutoff-time`}
           invalid={Boolean(cutoffError)}
