@@ -65,11 +65,11 @@ export function SiteHeader() {
               const active = volunteerSectionActive(pathname, link.hash, hash);
               return href.startsWith("#") ? (
                 <a className={navClass(active)} href={href} key={link.hash}>
-                  {link.short}
+                  {link.label}
                 </a>
               ) : (
                 <Link className={navClass(active)} href={href} key={link.hash}>
-                  {link.short}
+                  {link.label}
                 </Link>
               );
             })}
